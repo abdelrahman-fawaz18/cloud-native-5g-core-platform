@@ -67,6 +67,11 @@ tests, while the accepted local output is recorded for auditability.
 
 ## Multi-Stage Image Design
 
+The Open5GS and UERANSIM runtime stages update the APT, glibc and
+account-management packages already present in the pinned Ubuntu 24.04
+base. The feasibility probe inherits the UERANSIM runtime. Trivy checks
+each resulting image before Syft records its installed versions.
+
 ### Open5GS
 
 The build stage installs Meson, Ninja, compilers, headers, `git`, and protocol

@@ -42,7 +42,10 @@ LABEL org.opencontainers.image.title="Cloud-Native 5G Core UERANSIM" \
       org.opencontainers.image.revision="ca1a66fffe282767bb08618af9f848e3b68ea47b" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 
+# Refresh inherited runtime packages that installing telecom libraries leaves untouched.
 RUN apt-get update \
+    && apt-get install --yes --no-install-recommends --only-upgrade \
+        apt libapt-pkg6.0t64 libc-bin libc6 login passwd \
     && apt-get install --yes --no-install-recommends \
         ca-certificates \
         curl \
