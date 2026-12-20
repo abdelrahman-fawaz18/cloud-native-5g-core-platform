@@ -40,7 +40,6 @@ Compose and cleanup gate passes.
 | UERANSIM gNodeB and UE | [UERANSIM v3.2.8](https://github.com/aligungr/UERANSIM/releases/tag/v3.2.8) | Commit `ca1a66fffe282767bb08618af9f848e3b68ea47b`; archive SHA-256 `69c3162cd6f325b97b494f29a6510af14e039ce26193b7cdbc14df831a664ece` | GNU Affero General Public License 3.0 or commercial license |
 | Build/runtime base | Ubuntu 24.04 | Linux/AMD64 manifest `sha256:52df9b1ee71626e0088f7d400d5c6b5f7bb916f8f0c82b474289a4ece6cf3faf` | Ubuntu package licenses |
 | Controlled endpoint base | Alpine 3.22.5 | Linux/AMD64 manifest `sha256:7c8cb692ae09657cbc4a3f3cbd0e8d5a2690ba38386aaaf252dbb060bf5eb2e6` | Alpine package licenses |
-| Controlled endpoint HTTP applet | Alpine `busybox-extras` | Package version `1.37.0-r20` from the Alpine 3.22 main repository | GNU General Public License 2.0 only |
 | Subscriber database | [MongoDB Docker Official Image](https://hub.docker.com/_/mongo) 8.0.28 Noble | Linux/AMD64 manifest `sha256:0b9ff6be307c4860f66d9555cd951c9fa13fdb6536d9dd808c137dcdc6d888a5` | Server Side Public License plus component licenses |
 
 The Dockerfiles verify downloaded telecom source archives with Dockerfile
@@ -87,10 +86,17 @@ reviewed networking exception described below.
 
 ### Controlled Data Network
 
-The endpoint is intentionally small and deterministic. It contains a fixed
-health document, pinned `busybox-extras` HTTP server, `iproute2`, and `su-exec`.
+The endpoint contains a fixed health document, the Alpine `busybox-extras`
+HTTP server (GPL-2.0-only), `iproute2`, and `su-exec`.
 Its entrypoint adds the UE-pool return route as container root, then replaces
 itself with the HTTP server under numeric user/group `65532:65532`.
+
+The endpoint and benchmark builds apply Alpine 3.22 maintenance updates
+to the digest-pinned base. Alpine replaces older package revisions, and
+`busybox-extras` requires the same revision as `busybox`. The constraint
+`busybox-extras~1.37.0` lets apk select a matching revision. The image gate
+checks the HTTP response as user 65532 on an isolated loopback interface.
+The SPDX inventory records the exact packages in each successful build.
 
 ### MongoDB
 

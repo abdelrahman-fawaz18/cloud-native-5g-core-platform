@@ -120,7 +120,8 @@ class ComposeReferenceStaticTests(unittest.TestCase):
         entrypoint = (
             ROOT / "containers/data-network/entrypoint.sh"
         ).read_text(encoding="utf-8")
-        self.assertIn("busybox-extras=1.37.0-r20", dockerfile)
+        self.assertIn("'busybox-extras~1.37.0'", dockerfile)
+        self.assertNotRegex(dockerfile, r"busybox-extras=\S+-r\d+")
         self.assertIn(
             "exec su-exec 65532:65532 /bin/busybox-extras httpd ", entrypoint
         )

@@ -373,7 +373,7 @@ ownership may overlap other work and requires a separate reviewed decision.
 | Meson requests `git` | Open5GS wraps a pinned metrics subproject fetched during the build | Build-stage dependencies; runtime image is unaffected |
 | Runtime linker reports a missing library | Multi-stage runtime dependency set is incomplete | Compare `ldd` requirements with runtime packages; rebuild the image |
 | Open5GS reports a missing YAML field | The pinned release requires an explicit configuration value | Compare the local file with the same pinned upstream release, then validate the exact field |
-| Data endpoint exits before health | Route setup or privilege drop failed, or the HTTP applet is absent | Endpoint entrypoint, capabilities, and pinned `busybox-extras` package |
+| Data endpoint exits before health | Route setup or privilege drop failed, or the HTTP applet is absent | Endpoint entrypoint, capabilities, and matching `busybox` and `busybox-extras` revisions |
 | gNodeB has NG Setup logs but is unhealthy | Protocol evidence is not reaching the private health log | UERANSIM entrypoint `tee`, log `tmpfs`, and health-check pattern |
 | UE registers but HTTP times out | Control plane succeeded but UE policy routing or N6 return routing is incomplete | `uesimtun0`, source rule, route table, `ogstun`, and endpoint route |
 | UE reports missing `rt_tables` | UERANSIM cannot create its per-session policy-routing table | Private writable `/etc/iproute2` `tmpfs`, seeded file mode, and `NET_ADMIN` |

@@ -700,6 +700,21 @@ safe_gate() {
 image_gate() {
   require_tools
   build_images
+  # Exercise the installed HTTP applet without a cluster or host ports.
+  docker run --rm --network none --read-only --cap-drop ALL \
+    --security-opt no-new-privileges --user 65532:65532 \
+    --entrypoint /bin/sh cn5g/data-network:assurance -ec '
+      /bin/busybox-extras httpd -f -p 127.0.0.1:8080 -h /srv &
+      for attempt in 1 2 3 4 5; do
+        if wget -T 2 -q -O - http://127.0.0.1:8080/healthz | grep -Fxq cn5g-data-network-ok; then
+          exit 0
+        fi
+        sleep 1
+      done
+      echo "Endpoint health check failed" >&2
+      exit 1
+    '
+  printf 'assurance_endpoint_http=pass\n'
   scan_images
   sbom
   printf 'assurance_image_gate=pass\n'

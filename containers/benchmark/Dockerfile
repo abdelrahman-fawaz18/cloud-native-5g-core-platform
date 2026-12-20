@@ -11,7 +11,9 @@ LABEL org.opencontainers.image.title="CN5G Controlled Benchmark Tool" \
       cn5g.io/domain="performance" \
       cn5g.io/iperf3-version="3.19.1-r0"
 
-RUN apk add --no-cache \
+# Apply Alpine 3.22 maintenance fixes before installing the pinned tools.
+RUN apk upgrade --no-cache \
+    && apk add --no-cache \
       iperf3=3.19.1-r0 \
       iproute2=6.15.0-r0 \
       iputils=20240905-r0 \

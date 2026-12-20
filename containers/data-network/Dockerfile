@@ -9,10 +9,11 @@ LABEL org.opencontainers.image.title="Cloud-Native 5G Core Data Network Endpoint
       org.opencontainers.image.version="0.1.0" \
       org.opencontainers.image.licenses="Apache-2.0"
 
-# The base digest and accepted image ID preserve the Supply-chain assurance security rebuild;
-# Trivy scans the actual installed package set before local acceptance.
+# Alpine replaces older revisions. Keep the HTTP applet on BusyBox 1.37.0
+# and let apk match its revision to the base utilities in the 3.22 branch.
 # hadolint ignore=DL3018
-RUN apk add --no-cache busybox-extras=1.37.0-r20 iproute2 su-exec \
+RUN apk upgrade --no-cache \
+    && apk add --no-cache 'busybox-extras~1.37.0' iproute2 su-exec \
     && addgroup -g 65532 -S cn5g \
     && adduser -u 65532 -S -D -H -G cn5g cn5g \
     && mkdir -p /srv
