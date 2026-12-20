@@ -7,6 +7,17 @@ diagnostic options, not prerequisites.
 
 ## Start here
 
+For a walk through the running system, choose a starting point below.
+
+| Task | Configuration or method | Implementation | Recorded result |
+| --- | --- | --- | --- |
+| Deploy and check service | [Deployment profiles](../profiles/README.md) | [Lifecycle command](../scripts/cn5g-platform.sh) | [Service validation](../reports/platform-validation.md) |
+| Trace an enterprise request | [Device 3 and its return path](architecture/complete-system-architecture.md#enterprise-packet-path) | [UPF routing](../charts/cn5g/templates/deployments-open5gs.yaml) | [Isolation report](../reports/platform-validation.md) |
+| Compare device traffic | [Performance method](architecture/performance-engineering.md) | [Analysis](../scripts/analyze-performance.py) | [Run records](../benchmarks/performance/results/condition-summary.csv) and [report](../reports/performance-results.md) |
+| Inspect a Pod deletion | [Fault model](adr/0011-resilience-fault-model.md) | [Recovery runner](../scripts/run-resilience-matrix.py) | [Trial records](../benchmarks/resilience/results/attempt-summary.csv) and [report](../reports/resilience-results.md) |
+
+## Guides and references
+
 | Goal | Recommended document |
 | --- | --- |
 | Understand the complete system | [Complete system architecture](architecture/complete-system-architecture.md) |

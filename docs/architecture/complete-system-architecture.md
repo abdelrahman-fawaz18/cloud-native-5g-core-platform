@@ -1,5 +1,29 @@
 # Complete Accepted-System Architecture
 
+## Enterprise packet path
+
+In the captured deployment, device 3 had a Kubernetes Pod address of
+`10.244.0.95` and a mobile session address of `10.61.0.3`. The
+[validator](../../scripts/validate-platform.sh) bound a request to the
+`uesimtun0` interface to test the mobile path.
+
+1. The simulated base station encapsulated the packet in GTP-U and sent
+   it over N3 to the User Plane Function (UPF).
+2. After decapsulation, the source address matched `10.61.0.0/24`. The
+   [UPF rules](../../charts/cn5g/templates/deployments-open5gs.yaml) selected
+   table 1061. Its only permitted destination was the enterprise server at
+   `10.244.0.73`. A request to the other server hit the unreachable default.
+3. The kind node routed replies for the enterprise pool back to the UPF.
+   The UPF returned them over N3. The validator checked both tunnel counters
+   and the response from the server.
+
+The [address snapshot](#validated-pod-and-ue-session-snapshot) records one
+deployment. The platform resolves the current endpoints at startup.
+See the [interface inventory](#port-and-interface-inventory),
+[core functions](#5g-core-function-responsibilities) and
+[registration sequence](#the-same-process-in-plain-language) for the
+protocols and session setup behind this request.
+
 ## Scope And Accepted State
 
 This guide reconstructs the complete accepted local platform. It connects four

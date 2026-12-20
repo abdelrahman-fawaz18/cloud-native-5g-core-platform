@@ -1,225 +1,181 @@
 # Cloud-Native 5G Core Platform
 
-[![Release qualification](https://github.com/abdelrahman-fawaz18/cloud-native-5g-core-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/abdelrahman-fawaz18/cloud-native-5g-core-platform/actions/workflows/ci.yml)
+[![Hosted checks](https://github.com/abdelrahman-fawaz18/cloud-native-5g-core-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/abdelrahman-fawaz18/cloud-native-5g-core-platform/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-3b5266)](LICENSE)
 [![Kubernetes](https://img.shields.io/badge/Kubernetes-1.36.1-466b8c)](versions/kubernetes-runtime.env)
 
-A reproducible Open5GS and UERANSIM 5G Standalone platform on Kubernetes,
-built to demonstrate real signalling, isolated user-plane traffic,
-observability, controlled performance experiments, and recovery engineering.
+Five simulated devices register with an Open5GS core on a local Kubernetes
+cluster. Three use the `internet` data network and two use `enterprise`. Each
+device must reach its own service through its mobile tunnel. A request to the
+other network must fail.
 
-![Cloud-native 5G platform showing five synthetic UEs, UERANSIM gNodeB, Open5GS core, isolated DNN paths, operational evidence, and the platform engineering workflow](docs/images/platform-overview.png)
+[Project case study](https://abdelrahman-elsayed.com/work/cloud-native-5g/) ·
+[Architecture](docs/architecture/complete-system-architecture.md) ·
+[Deployment](docs/platform-operations.md) · [Test reports](reports/README.md)
 
-## What I implemented
+![Five devices share a UERANSIM base station and an Open5GS core. The UPF routes traffic to two isolated data networks.](docs/images/platform-overview.png)
 
-I wrote the project-specific Helm charts, deployment profiles, lifecycle and validation commands,
-telecom probes, observability provisioning, experiment analysis, and scoped teardown and release
-checks. Open5GS, UERANSIM, Kubernetes, Prometheus, Grafana, Loki, and Alloy are upstream components
-integrated by the project.
+## Platform architecture
 
-## What this system does
+Two [Helm releases](charts/README.md) configure the mobile network and its
+monitoring stack on a single `kind` node. The [deployment scripts](scripts/README.md)
+generate synthetic subscriber records, reconcile return routes and verify
+the service from inside each device.
 
-The default deployment creates a complete local mobile network inside a
-single-node [kind](https://kind.sigs.k8s.io/) cluster:
+UERANSIM supplies the devices and base station. The base station exchanges
+signaling with Open5GS over N2 and sends user traffic over N3. The core's
+User Plane Function (UPF) removes the GTP-U tunnel header and uses the
+device's session address to select a routing table.
 
-- five synthetic User Equipments (UEs) register through one UERANSIM gNodeB;
-- Open5GS provides the 5G core control and user-plane functions;
-- three UEs use the `internet` Data Network Name (DNN), while two use the
-  isolated `enterprise` DNN;
-- every UE receives a unique session address and reaches only its intended
-  controlled data endpoint;
-- Prometheus, Grafana, Loki, Alloy, and kube-state-metrics expose service health,
-  resource use, logs, experiment results, and recovery timing; and
-- lifecycle commands validate, test, and remove only resources identified as
-  project-owned.
+## Network isolation
 
-This is an engineering integration platform, not a carrier production
-topology. The tested setup uses one local Kubernetes node, one gNodeB, one User
-Plane Function (UPF), five synthetic subscribers, and two controlled data
-networks.
+Device 3 received `10.61.0.3` in the recorded deployment. Its session address
+selects table 1061, whose only permitted destination is the enterprise endpoint.
+The default route returns an unreachable error for any other destination.
 
-## Operational views
+| Devices | Session pool | internet | enterprise |
+| --- | --- | --- | --- |
+| 0, 1, 2 | `10.60.0.0/24` | Allowed | Blocked |
+| 3, 4 | `10.61.0.0/24` | Blocked | Allowed |
 
-The dashboards are provisioned from Git and checked against saved metrics and
-test results. Each screenshot is sanitized and linked to its source dashboard
-by checksum.
+The validator binds requests to `uesimtun0` and checks the tunnel counters.
+All five devices reached their assigned servers over HTTP and ICMP. All five
+cross-network HTTP requests failed. A sixth device without a subscriber
+record received no service.
 
-| Live service health | Per-UE and DNN behavior |
-| --- | --- |
-| [![CN5G service overview](docs/images/dashboards/service-overview-healthy.png)](docs/images/dashboards/service-overview-healthy.png) | [![5G UE and DNN view](docs/images/dashboards/telecom-sessions-and-dnns-healthy.png)](docs/images/dashboards/telecom-sessions-and-dnns-healthy.png) |
+[UPF policy](charts/cn5g/templates/deployments-open5gs.yaml#L83-L91) ·
+[Path checks](scripts/validate-platform.sh#L255-L405) ·
+[Validation report](reports/platform-validation.md)
 
-| Performance test results | Recovery test results |
-| --- | --- |
-| [![Performance test dashboard](docs/images/dashboards/performance-reviewed.png)](docs/images/dashboards/performance-reviewed.png) | [![Recovery test dashboard](docs/images/dashboards/resilience-reviewed.png)](docs/images/dashboards/resilience-reviewed.png) |
+<details>
+<summary>Subscriber sessions dashboard</summary>
 
-See the [dashboard gallery](docs/dashboard-gallery.md) for each panel's data
-source and limitations.
+[![Grafana showing three internet sessions, two enterprise sessions and device probes](docs/images/dashboards/telecom-sessions-and-dnns-healthy.png)](docs/images/dashboards/telecom-sessions-and-dnns-healthy.png)
 
-## Architecture at a glance
+</details>
 
-```text
-UE StatefulSet (5 Pods)
-   │ simulated radio
-   ▼
-UERANSIM gNodeB
-   ├── N2: NGAP over SCTP/38412 ──> AMF ──> Open5GS control plane
-   └── N3: GTP-U over UDP/2152 ───> UPF
-                                         ├── N6 ──> internet endpoint
-                                         └── N6 ──> enterprise endpoint
+## Service monitoring
 
-Open5GS + UE probes + Kubernetes API
-   ├── metrics ──> Prometheus ──┐
-   └── logs ─────> Alloy ─> Loki├──> Grafana
-Kubernetes objects ─> kube-state-metrics ─┘
-```
+A sidecar in each device Pod sends HTTP requests from the mobile session
+address. Prometheus collects the response status and timing. Grafana displays
+the results alongside core session counts and Kubernetes workload status.
+Alloy forwards logs and events to Loki.
 
-Helm renders and submits the desired state; Kubernetes controllers create
-Deployments, StatefulSets, Services, Jobs, ConfigMaps, Secrets, and
-PersistentVolumeClaims. The 5G protocols then run between Pods—the Helm and
-Kubernetes management path is separate from the mobile signalling and user
-traffic paths.
+[![Service overview showing five registered devices, five PFCP sessions and five working data paths](docs/images/dashboards/service-overview-healthy.png)](docs/images/dashboards/service-overview-healthy.png)
 
-The detailed [complete system architecture](docs/architecture/complete-system-architecture.md)
-maps ownership, Pods and sidecars, stable service names, runtime address
-domains, every relevant port, telemetry flow, and one end-to-end example from
-a stopped UE to a returned ping.
+Three controlled tests exercised alert rules for a failed scrape target,
+an unexpected subscriber count and a failed user path. Each test checked
+that the alert fired and then cleared.
 
-## What was tested
+[Device probe](charts/cn5g/templates/configmap-ue-metrics.yaml) ·
+[Dashboards](docs/dashboard-gallery.md) ·
+[Alert validation](reports/observability-validation.md)
 
-| Area | Result | Limits |
-| --- | --- | --- |
-| 5G control plane | 5G-AKA authentication, NAS security, registration, unique PDU sessions, nine stable NRF profiles | Synthetic subscribers on one local cluster |
-| User plane | N4 PFCP, N3 GTP-U, bidirectional tunnel counters, HTTP and ICMP through `uesimtun0` | One gNodeB and one UPF |
-| Network separation | 3 `internet` UEs, 2 `enterprise` UEs, fail-closed source policy, every cross-DNN request denied | Exactly two controlled DNNs |
-| Performance | Three runs at 1, 3, and 5 UEs; reports and plots generated from saved results | Local comparison, not carrier capacity |
-| Recovery | Nine controlled AMF, SMF, and UPF failures with measured detection and restoration | Single replicas; recovery was operator-assisted, not high availability |
-| Observability | Six dashboards, controlled metric cardinality, centralized logs, and three alerts tested from trigger through resolution | Single-replica local telemetry stack |
-| Persistence | MongoDB subscriber state survives Pod recreation and controlled release lifecycle tests | Local-path PersistentVolume, not replicated storage |
-| Supply chain | Pinned inputs, High/Critical image scan gates, SPDX SBOMs, policy checks, secret scanning, and read-only hosted CI | Local images; no production registry or signing |
-| Release lifecycle | Clean-cluster installation from tracked inputs and exact project-owned teardown both passed | Documented Ubuntu/AMD64 environment |
+## Concurrent traffic
 
-Measurements and test limitations are documented under [`reports/`](reports/README.md).
-Raw scanner output, credentials, kubeconfigs, packet-level diagnostics, and
-host snapshots remain local and excluded from Git.
+The test runner started one, three or five devices and repeated each condition
+three times. Forward TCP ran without a rate cap. All devices registered and
+established data sessions in every accepted run.
 
-## Deploy the default platform
+| Devices | Total Mbit/s | Per device Mbit/s | TCP retransmissions |
+| ---: | ---: | ---: | ---: |
+| 1 | 114.70 | 114.70 | 233 |
+| 3 | 79.38 | 26.19 | 729 |
+| 5 | 91.70 | 17.61 | 1,919 |
 
-The default profile deploys five UEs, two DNNs, and the observability stack.
-Smaller configurations are optional and do not need to be run first.
+Each result is the median of three runs. The per-device value uses the
+median device rate in each run.
+
+With five devices, total throughput rose above the three-device result
+while each device's share continued to fall. The five-device group also
+introduced enterprise traffic. At this load the device containers and base
+station showed the highest CPU demand on the simulated path.
+
+### Endpoint restarts and reverse traffic
+
+Early tests exposed a stale forwarding rule when the data endpoints changed
+addresses. The runner now restarts the endpoints before rebuilding the
+session chain so the UPF resolves the current destinations. Separate reverse
+TCP stalls led to a fixed offered load of 10 Mbit/s per device for the
+downlink service check.
+
+[All runs](benchmarks/performance/results/condition-summary.csv) ·
+[Device measurements](benchmarks/performance/results/per-ue.csv) ·
+[Performance analysis](reports/performance-results.md)
+
+<details>
+<summary>Performance dashboard</summary>
+
+[![Grafana showing reviewed traffic measurements for one, three and five devices](docs/images/dashboards/performance-reviewed.png)](docs/images/dashboards/performance-reviewed.png)
+
+</details>
+
+## Session recovery after Pod deletion
+
+The recovery runner deleted one Pod at a time for the access (AMF), session
+(SMF) and user plane (UPF) functions. Kubernetes replaced each Pod. After
+a 90-second observation window, all nine runs required the assisted recovery
+procedure to restore and validate the complete service.
+
+| Function | Pod ready | Path disruption | Validated restoration |
+| --- | ---: | ---: | ---: |
+| AMF | 4.481 s | 119.406 s | 212.187 s |
+| SMF | 4.432 s | 72.274 s | 210.757 s |
+| UPF | 6.581 s | 155.825 s | 210.866 s |
+
+Each value is the median of three trials. Readiness and validation start at
+the deletion request. Disruption runs from the first sample with fewer than
+five working paths to the next sample with all five.
+
+The repair script pauses the devices, restarts the network functions in
+dependency order, checks service discovery and reconnects the devices.
+The runner then verifies routing, session state and monitoring.
+
+[Repair script](scripts/platform-lifecycle.sh#L392-L424) ·
+[Trial records](benchmarks/resilience/results/attempt-summary.csv) ·
+[Recovery analysis](reports/resilience-results.md)
+
+<details>
+<summary>Recovery dashboard</summary>
+
+[![Grafana showing the nine assisted recovery trials across three core functions](docs/images/dashboards/resilience-reviewed.png)](docs/images/dashboards/resilience-reviewed.png)
+
+</details>
+
+## Local deployment
+
+Review the [Linux prerequisites and permissions](docs/platform-operations.md)
+before deploying. The default profile includes five devices, two networks
+and monitoring.
 
 ```bash
 git clone https://github.com/abdelrahman-fawaz18/cloud-native-5g-core-platform.git
 cd cloud-native-5g-core-platform
-
 sudo ./scripts/cn5g-platform.sh preflight
 sudo ./scripts/cn5g-platform.sh deploy
 sudo ./scripts/cn5g-platform.sh validate
 ```
 
-Open the provisioned Grafana dashboards:
+<details>
+<summary>Dashboard access, profiles and cleanup</summary>
 
-```bash
-sudo ./scripts/cn5g-platform.sh dashboard
-```
+Run `sudo ./scripts/cn5g-platform.sh dashboard` to forward Grafana to
+`127.0.0.1:13000`. Stop the command to close the connection.
 
-Grafana is forwarded only to `127.0.0.1:13000`; ending that command closes the
-connection. No workload uses a NodePort, LoadBalancer, host port, or host
-network.
+The [deployment profiles](profiles/README.md) cover smaller deployments.
+A profile change requires replacing the cluster. The
+[cleanup procedure](docs/platform-operations.md) removes the project cluster
+and its local persistent volumes.
 
-Remove the exact project-owned cluster and its local PersistentVolumes:
+</details>
 
-```bash
-sudo ./scripts/cn5g-platform.sh destroy --confirm
-```
+## Verification and licensing
 
-Prerequisites, expected runtime, troubleshooting, controlled tests, and
-cleanup behavior are documented in [Platform operations](docs/platform-operations.md).
+[Hosted checks](https://github.com/abdelrahman-fawaz18/cloud-native-5g-core-platform/actions/workflows/ci.yml)
+validate tracked inputs and saved evidence. The
+[release report](reports/release-qualification.md) records a separate
+clean-cluster deployment and scoped teardown on Linux.
 
-## Deployment profiles
-
-| Profile | Topology | Intended use |
-| --- | --- | --- |
-| `default` | 5 UEs, 2 DNNs, observability | Normal deployment and demonstration |
-| `core-only` | 5 UEs, 2 DNNs | Protocol work without the telemetry stack |
-| `resource-limited` | 5 UEs, 2 DNNs, reduced database reservation | Constrained local host |
-| `single-ue` | 1 UE, 1 DNN | Minimal compatibility and diagnosis |
-
-Example:
-
-```bash
-sudo ./scripts/cn5g-platform.sh deploy --profile core-only
-```
-
-Profile definitions live in [`profiles/`](profiles/). The Helm chart itself
-also defaults to the complete multi-UE topology, so direct rendering does not
-quietly fall back to the simpler model.
-
-## Optional engineering campaigns
-
-Performance and recovery tests use the default platform; they are not separate
-products.
-
-```bash
-# Route-enforced traffic pilot, repeated matrix, deterministic analysis
-sudo ./scripts/cn5g-platform.sh campaign performance prepare
-sudo ./scripts/cn5g-platform.sh campaign performance pilot
-sudo ./scripts/cn5g-platform.sh campaign performance run
-sudo ./scripts/cn5g-platform.sh campaign performance analyze
-
-# Component fault pilot, repeated recovery matrix, deterministic analysis
-sudo ./scripts/cn5g-platform.sh campaign resilience pilot-amf
-sudo ./scripts/cn5g-platform.sh campaign resilience run
-sudo ./scripts/cn5g-platform.sh campaign resilience analyze
-```
-
-Each run defines resource abort thresholds, fault or traffic windows, and
-restoration checks. Summaries include only runs that completed those checks;
-failed attempts are kept for diagnosis.
-
-## Repository map
-
-| Path | Purpose |
-| --- | --- |
-| [`charts/`](charts/README.md) | Helm-managed 5G core and observability releases |
-| [`profiles/`](profiles/) | Supported deployment configurations |
-| [`containers/`](containers/README.md) | Pinned local image builds and entrypoints |
-| [`scripts/`](scripts/README.md) | Unified lifecycle, validation, campaigns, and assurance tooling |
-| [`docs/`](docs/README.md) | Architecture, operations, runbooks, and design decisions |
-| [`reports/`](reports/README.md) | Sanitized measurements, test results, and limitations |
-| [`benchmarks/`](benchmarks/README.md) | Experiment definitions and machine-readable results |
-| [`policy/`](policy/README.md) | Kubernetes admission-style security policy |
-| [`release/`](release/README.md) | Release checks and generated figures |
-
-## Implementation choices
-
-- **Repeatable tests.** Results are kept with the configuration, procedure, and
-  saved output needed to inspect them.
-- **Least privilege.** No workload is privileged. UPF receives `NET_ADMIN`;
-  UE Pods receive only `NET_ADMIN` and `NET_RAW`; controlled data endpoints
-  run with no effective capabilities.
-- **Runtime discovery.** Services and DNS provide stable
-  discovery while validators derive current Pod addresses and exact node-side
-  routes rather than assuming stale allocations.
-- **Targeted cleanup.** Cleanup checks identity and ownership; scripts never
-  run broad Docker prunes, flush host firewall state, or remove unrelated
-  resources.
-- **Documented limits.** The results cover a single-node test environment, not
-  high availability, carrier capacity, or RF performance.
-
-## Documentation
-
-Start with the [documentation portal](docs/README.md). Particularly useful
-deep dives are:
-
-- [Complete system architecture](docs/architecture/complete-system-architecture.md)
-- [Observability architecture](docs/architecture/observability.md)
-- [Performance engineering](docs/architecture/performance-engineering.md)
-- [Resilience engineering](docs/architecture/resilience-engineering.md)
-- [Supply-chain security](docs/architecture/supply-chain-security.md)
-- [Architecture decisions](docs/adr/README.md)
-
-## License
-
-Project-authored material is licensed under the [Apache License 2.0](LICENSE).
-Upstream Open5GS, UERANSIM, container images, and tools retain their own
-licenses; see [third-party notices](THIRD_PARTY_NOTICES.md).
+[Documentation](docs/README.md) · [Design decisions](docs/adr/README.md) ·
+[Supply chain checks](reports/supply-chain-assurance.md) ·
+[Apache License 2.0](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
