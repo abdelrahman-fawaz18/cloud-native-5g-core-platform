@@ -4,10 +4,10 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-3b5266)](LICENSE)
 [![Kubernetes](https://img.shields.io/badge/Kubernetes-1.36.1-466b8c)](versions/kubernetes-runtime.env)
 
-Five simulated devices register with an Open5GS core on a local Kubernetes
-cluster. Three use the `internet` data network and two use `enterprise`. Each
-device must reach its own service through its mobile tunnel. A request to the
-other network must fail.
+Five simulated devices share an Open5GS core on Kubernetes. Three connect
+to the `internet` data network and two to `enterprise`. Automated tests
+verify network isolation, measure TCP throughput and track how long it
+takes to restore service after a core function fails.
 
 [Project case study](https://abdelrahman-elsayed.com/work/cloud-native-5g/) ·
 [Architecture](docs/architecture/complete-system-architecture.md) ·
@@ -17,15 +17,17 @@ other network must fail.
 
 ## Platform architecture
 
-Two [Helm releases](charts/README.md) configure the mobile network and its
-monitoring stack on a single `kind` node. The [deployment scripts](scripts/README.md)
-generate synthetic subscriber records, reconcile return routes and verify
-the service from inside each device.
+The [Helm charts](charts/README.md) deploy the mobile network and monitoring
+services on a local `kind` cluster. The [deployment scripts](scripts/README.md)
+provision subscribers, install return routes and check connectivity from
+each device.
 
 UERANSIM supplies the devices and base station. The base station exchanges
 signaling with Open5GS over N2 and sends user traffic over N3. The core's
 User Plane Function (UPF) removes the GTP-U tunnel header and uses the
 device's session address to select a routing table.
+
+[Trace registration, session setup and user traffic](https://abdelrahman-elsayed.com/work/cloud-native-5g/#overview)
 
 ## Network isolation
 
@@ -43,6 +45,7 @@ All five devices reached their assigned servers over HTTP and ICMP. All five
 cross-network HTTP requests failed. A sixth device without a subscriber
 record received no service.
 
+[Access matrix](https://abdelrahman-elsayed.com/work/cloud-native-5g/#isolation) ·
 [UPF policy](charts/cn5g/templates/deployments-open5gs.yaml#L83-L91) ·
 [Path checks](scripts/validate-platform.sh#L255-L405) ·
 [Validation report](reports/platform-validation.md)
@@ -63,12 +66,13 @@ Alloy forwards logs and events to Loki.
 
 [![Service overview showing five registered devices, five PFCP sessions and five working data paths](docs/images/dashboards/service-overview-healthy.png)](docs/images/dashboards/service-overview-healthy.png)
 
-Three controlled tests exercised alert rules for a failed scrape target,
-an unexpected subscriber count and a failed user path. Each test checked
-that the alert fired and then cleared.
+The tests simulated an unavailable monitoring target, a missing device
+registration and a failed tunnel probe. Prometheus raised each alert and
+cleared it when the corresponding metric returned to normal.
 
 [Device probe](charts/cn5g/templates/configmap-ue-metrics.yaml) ·
-[Dashboards](docs/dashboard-gallery.md) ·
+[Grafana gallery](https://abdelrahman-elsayed.com/work/cloud-native-5g/#monitoring) ·
+[Dashboard documentation](docs/dashboard-gallery.md) ·
 [Alert validation](reports/observability-validation.md)
 
 ## Concurrent traffic
@@ -86,10 +90,10 @@ established data sessions in every accepted run.
 Each result is the median of three runs. The per-device value uses the
 median device rate in each run.
 
-With five devices, total throughput rose above the three-device result
-while each device's share continued to fall. The five-device group also
-introduced enterprise traffic. At this load the device containers and base
-station showed the highest CPU demand on the simulated path.
+The five-device runs included two enterprise devices alongside the three
+on `internet`. Total throughput rose from 79.38 to 91.70 Mbit/s, while the
+median per device fell from 26.19 to 17.61 Mbit/s. At this load the device
+containers and base station showed the highest CPU demand on the simulated path.
 
 ### Endpoint restarts and reverse traffic
 
@@ -99,6 +103,7 @@ session chain so the UPF resolves the current destinations. Separate reverse
 TCP stalls led to a fixed offered load of 10 Mbit/s per device for the
 downlink service check.
 
+[Throughput chart](https://abdelrahman-elsayed.com/work/cloud-native-5g/#performance) ·
 [All runs](benchmarks/performance/results/condition-summary.csv) ·
 [Device measurements](benchmarks/performance/results/per-ue.csv) ·
 [Performance analysis](reports/performance-results.md)
@@ -131,6 +136,7 @@ The repair script pauses the devices, restarts the network functions in
 dependency order, checks service discovery and reconnects the devices.
 The runner then verifies routing, session state and monitoring.
 
+[Trial timelines](https://abdelrahman-elsayed.com/work/cloud-native-5g/#recovery) ·
 [Repair script](scripts/platform-lifecycle.sh#L392-L424) ·
 [Trial records](benchmarks/resilience/results/attempt-summary.csv) ·
 [Recovery analysis](reports/resilience-results.md)
